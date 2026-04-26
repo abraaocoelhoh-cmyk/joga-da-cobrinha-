@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Snake Hunter Ultra - Menu & Skins</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: #020205; overflow: hidden; touch-action: none; width: 100vw; height: 100vh; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        canvas { display: block; }
+        
+        /* Estilo do Menu */
+        #menu-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9); z-index: 100; display: flex;
+            flex-direction: column; align-items: center; justify-content: center; color: white;
+        }
+        .menu-card {
+            background: rgba(255,255,255,0.05); padding: 30px; border-radius: 20px;
+            border: 1px solid rgba(255,255,255,0.1); text-align: center; min-width: 300px;
+        }
+        h1 { font-size: 40px; margin-bottom: 20px; color: #4ecca3; text-shadow: 0 0 15px rgba(78,204,163,0.5); }
+        .option-label { margin: 15px 0 5px; display: block; font-weight: bold; }
+        select, button {
+            width: 100%; padding: 12px; margin-top: 10px; border-radius: 8px;
+            border: none; font-size: 16px; cursor: pointer; font-weight: bold;
+        }
+        select { background: #1a1a2e; color: white; border: 1px solid #4ecca3; }
+        .btn-play { background: #4ecca3; color: #020205; font-size: 20px; margin-top: 30px; }
+        
+        /* UI do Jogo */
+        #ui { position: absolute; top: 20px; left: 20px; color: white; pointer-events: none; z-index: 10; display: none; }
+        #pause-btn {
+            position: absolute; top: 20px; right: 20px; width: 50px; height: 50px;
+            background: rgba(255,255,255,0.1); color: white; border: 1px solid white;
+            border-radius: 50%; z-index: 50; display: none; align-items: center; justify-content: center;
+        }
+        #minimap { position: absolute; bottom: 20px; right: 20px; width: 120px; height: 120px; background: rgba(0,0,0,0.7); border: 2px solid #4ecca3; border-radius: 10px; display: none;}
+        #joystick-area { position: absolute; bottom: 40px; left: 40px; width: 110px; height: 110px; background: rgba(255,255,255,0.05); border-radius: 50%; display: none; align-items: center; justify-content: center; border: 1px solid rgba(255,255,255,0.1); }
+        #stick { width: 45px; height: 45px; background: rgba(255, 255, 255, 0.3); border-radius: 50%; }
+    </style>
+</head>
+<body>
+
+    <div id="menu-overlay">
+        <div class="menu-card">
+            <h1>SNAKE HUNTER</h1>
+            
+            <label class="option-label">ESCOLHA SUA COR:</label>
+            <select id="skin-select">
+                <option value="#4ecca3">Verde Neon</option>
+                <option value="#ff4655">Vermelho Fogo</option>
+                <option value="#3498db">Azul Ártico</option>
+                <option value="#9b59b6">Roxo Místico</option>
+                <option value="#ffcc00">Amarelo Ouro</option>
+            </select>
+
+            <label class="option-label">MAPA:</label>
+            <select id="map-select">
+                <option value="#05050a">Espaço Escuro</option>
+                <option value="#1a1a2e">Meia Noite</option>
+                <option value="#2c3e50">Asfalto</option>
+            </select>
+
+            <button class="btn-play" onclick="startGame()">COMEÇAR JOGO</button>
+        </div>
+    </div>
+
+    <button id="pause-btn" onclick="togglePause()">||</button>
+    
+    <div id="ui">
+        <div style="background: rgba(0,0,0,0.8); padding: 10px 25px; border-radius: 10px; border-left: 6px solid #4ecca3;">
+            <div style="font-size: 24px; font-weight: bold;">PONTOS: <span id="score">0</span></div>
+        </div>
+    </div>
+
+    <canvas id="minimap"></canvas>
+    <div id="joystick-area"><div id="stick"></div></div>
+    <canvas id="gameCanvas"></canvas>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const miniCanvas = document.getElementById('minimap');
+const mCtx = miniCanvas.getContext('2d');
+const scoreEl = document.getElementById('score');
+
+const WORLD_SIZE = 3000;
+let snakes = [];
+let foods = [];
+let player;
+let joy = { active: false, angle: 0 };
+let gameRunning = false;
+let isPaused = false;
+let mapColor = "#05050a";
+
+const NAMES = ["Miguel", "João", "Vitor", "Lucas", "Ana", "Gabriel", "Enzo", "Pedro", "Sophia", "Julia", "Beto", "Marta", "Zico", "Yuri", "Tico", "Relâmpago", "Jubileu", "Pipoca", "Soneca", "Trovão", "Foguete", "Davi", "Matheus", "Laura", "Beatriz", "Alice", "Nicolas", "Samuel", "Heitor", "Felipe", "Bruno", "Caio", "Diego", "Eduardo", "Hugo", "Igor", "Leo", "Murilo", "Otávio", "Rafael", "Thiago", "Vinicius", "Zeca", "Bia", "Clara", "Duda", "Elena", "Fernanda", "Gabi", "Helo", "Isis"];
+
+function startGame() {
+    const skin = document.getElementById('skin-select').value;
+    mapColor = document.getElementById('map-select').value;
+    
+    document.getElementById('menu-overlay').style.display = 'none';
+    document.getElementById('ui').style.display = 'block';
+    document.getElementById('pause-btn').style.display = 'flex';
+    document.getElementById('minimap').style.display = 'block';
+    document.getElementById('joystick-area').style.display = 'flex';
+    
+    resize();
+    snakes = [];
+    foods = [];
+    player = new Snake(WORLD_SIZE/2, WORLD_SIZE/2, skin, true, "VOCÊ");
+    snakes.push(player);
+    
+    for(let i=0; i < 12; i++) spawnBot();
+    for(let i=0; i < 200; i++) spawnFood(false);
+    
+    gameRunning = true;
+    requestAnimationFrame(gameLoop);
+}
+
+function togglePause() {
+    isPaused = !isPaused;
+    if(isPaused) {
+        document.getElementById('menu-overlay').style.display = 'flex';
+        document.querySelector('h1').innerText = "PAUSADO";
+        document.querySelector('.btn-play').innerText = "CONTINUAR";
+    } else {
+        document.getElementById('menu-overlay').style.display = 'none';
+    }
+}
+
+class Snake {
+    constructor(x, y, color, isPlayer = false, name) {
+        this.x = x; this.y = y;
+        this.color = color;
+        this.isPlayer = isPlayer;
+        this.name = name || NAMES[Math.floor(Math.random() * NAMES.length)];
+        this.angle = Math.random() * Math.PI * 2;
+        this.targetAngle = this.angle;
+        this.segments = [];
+        this.maxLength = 25; 
+        this.thickness = 13;
+        this.dead = false;
+        // Preenche o corpo inicial
+        for(let i=0; i < this.maxLength * 4; i++) this.segments.push({x, y});
+    }
+
+    update() {
+        if(this.dead || isPaused) return;
+
+        if(this.isPlayer) {
+            if(joy.active) this.targetAngle = joy.angle;
+        } else {
+            this.runHumanAI();
+        }
+
+        // Suavização da rotação
+        let diff = this.targetAngle - this.angle;
+        while(diff < -Math.PI) diff += Math.PI*2;
+        while(diff > Math.PI) diff -= Math.PI*2;
+        this.angle += diff * 0.15;
+
+        // Movimento da cabeça
+        this.x += Math.cos(this.angle) * 3.0;
+        this.y += Math.sin(this.angle) * 3.0;
+
+        // Limites do mapa
+        const m = 150;
+        if(this.x < m || this.x > WORLD_SIZE-m || this.y < m || this.y > WORLD_SIZE-m) {
+            this.targetAngle = Math.atan2(WORLD_SIZE/2 - this.y, WORLD_SIZE/2 - this.x);
+        }
+        if(this.x < 0 || this.x > WORLD_SIZE || this.y < 0 || this.y > WORLD_SIZE) this.die();
+
+        // LÓGICA DE CRESCIMENTO SEM PISCAR:
+        // Adicionamos a nova posição na frente
+        this.segments.unshift({x: this.x, y: this.y});
+        
+        // Só removemos o rabo se a cobra NÃO estiver crescendo
+        if(this.segments.length > this.maxLength * 4) {
+            this.segments.pop();
+        }
+
+        this.checkCollisions();
+    }
+
+    runHumanAI() {
+        // Radar de desvio agressivo
+        for (let s of snakes) {
+            if(s.dead || s === this) continue;
+            let d = Math.hypot(s.x - this.x, s.y - this.y);
+            if (d < 180) {
+                let ang = Math.atan2(s.y - this.y, s.x - this.x);
+                this.targetAngle = ang + Math.PI/1.2;
+                return;
+            }
+        }
+        // Busca comida
+        if (Math.random() < 0.02) {
+            let f = foods[0];
+            if(f) this.targetAngle = Math.atan2(f.y - this.y, f.x - this.x);
+        }
+    }
+
+    checkCollisions() {
+        foods.forEach((f, i) => {
+            if(Math.hypot(f.x - this.x, f.y - this.y) < this.thickness + f.r) {
+                this.maxLength += f.isCarcass ? 6 : 1.2;
+                this.thickness = Math.min(35, 13 + (this.maxLength / 50));
+                foods.splice(i, 1);
+                if(!f.isCarcass) spawnFood(false);
+                if(this.isPlayer) scoreEl.innerText = Math.floor(this.maxLength * 5);
+            }
+        });
+
+        snakes.forEach(s => {
+            if(s === this || s.dead) return;
+            for(let i=0; i < s.segments.length; i+=6) {
+                if(Math.hypot(s.segments[i].x - this.x, s.segments[i].y - this.y) < this.thickness) this.die();
+            }
+        });
+    }
+
+    die() {
+        this.dead = true;
+        this.segments.forEach((seg, i) => {
+            if(i % 5 === 0) foods.push({x: seg.x, y: seg.y, r: 10, color: this.color, isCarcass: true});
+        });
+        if(!this.isPlayer) {
+            setTimeout(() => { snakes = snakes.filter(s => s !== this); spawnBot(); }, 3000);
+        } else {
+            gameRunning = false;
+            setTimeout(() => { location.reload(); }, 2000);
+        }
+    }
+
+    draw(cX, cY) {
+        if(this.dead) return;
+
+        // Desenha o corpo (Bolotas do rabo para a cabeça)
+        for (let i = this.segments.length - 1; i >= 0; i -= 4) {
+            let seg = this.segments[i];
+            let sX = seg.x - cX + width/2;
+            let sY = seg.y - cY + height/2;
+            let size = this.thickness * (1 - (i / this.segments.length) * 0.2);
+            
+            ctx.fillStyle = this.color;
+            ctx.beginPath();
+            ctx.arc(sX, sY, size, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // Cabeça estável e Olhos
+        let headX = this.segments[0].x - cX + width/2;
+        let headY = this.segments[0].y - cY + height/2;
+        
+        ctx.fillStyle = "white";
+        let eyeDist = this.thickness * 0.6;
+        let e1x = headX + Math.cos(this.angle + 0.5) * eyeDist;
+        let e1y = headY + Math.sin(this.angle + 0.5) * eyeDist;
+        let e2x = headX + Math.cos(this.angle - 0.5) * eyeDist;
+        let e2y = headY + Math.sin(this.angle - 0.5) * eyeDist;
+        
+        ctx.beginPath(); ctx.arc(e1x, e1y, 6, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.arc(e2x, e2y, 6, 0, Math.PI*2); ctx.fill();
+        
+        ctx.fillStyle = "black";
+        ctx.beginPath(); ctx.arc(e1x + Math.cos(this.angle)*2, e1y + Math.sin(this.angle)*2, 3, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.arc(e2x + Math.cos(this.angle)*2, e2y + Math.sin(this.angle)*2, 3, 0, Math.PI*2); ctx.fill();
+
+        ctx.fillStyle = "white";
+        ctx.font = "bold 14px Arial"; ctx.textAlign = "center";
+        ctx.fillText(this.name, headX, headY - this.thickness - 15);
+    }
+}
+
+function spawnFood(carcass) {
+    foods.push({
+        x: Math.random()*WORLD_SIZE, y: Math.random()*WORLD_SIZE, 
+        r: carcass ? 10 : 5, color: carcass ? 'white' : `hsl(${Math.random()*360}, 80%, 65%)`,
+        isCarcass: carcass
+    });
+}
+
+function spawnBot() {
+    const colors = ["#ff4655", "#ffcc00", "#9b59b6", "#3498db", "#e94560"];
+    snakes.push(new Snake(Math.random()*WORLD_SIZE, Math.random()*WORLD_SIZE, colors[Math.floor(Math.random()*colors.length)]));
+}
+
+function gameLoop() {
+    if(!gameRunning) return;
+    
+    let cX = player.x; let cY = player.y;
+    ctx.fillStyle = mapColor;
+    ctx.fillRect(0,0,width,height);
+
+    ctx.strokeStyle = "#4ecca3"; ctx.lineWidth = 15;
+    ctx.strokeRect(-cX + width/2, -cY + height/2, WORLD_SIZE, WORLD_SIZE);
+
+    foods.forEach(f => {
+        ctx.fillStyle = f.color;
+        ctx.beginPath(); ctx.arc(f.x - cX + width/2, f.y - cY + height/2, f.r, 0, Math.PI*2); ctx.fill();
+    });
+
+    snakes.forEach(snk => { snk.update(); snk.draw(cX, cY); });
+    
+    mCtx.clearRect(0,0,120,120);
+    snakes.forEach(s => {
+        mCtx.fillStyle = s.isPlayer ? "#4ecca3" : "#ff4655";
+        mCtx.beginPath(); mCtx.arc(s.x*(120/WORLD_SIZE), s.y*(120/WORLD_SIZE), 3, 0, Math.PI*2); mCtx.fill();
+    });
+
+    requestAnimationFrame(gameLoop);
+}
+
+function resize() { width = canvas.width = window.innerWidth; height = canvas.height = window.innerHeight; }
+
+function moveJoy(e) {
+    const t = e.touches ? e.touches[0] : e;
+    const r = document.getElementById('joystick-area').getBoundingClientRect();
+    const dx = t.clientX - (r.left + 55);
+    const dy = t.clientY - (r.top + 55);
+    const angle = Math.atan2(dy, dx);
+    const dist = Math.min(Math.hypot(dx, dy), 40);
+    stick.style.transform = `translate(${Math.cos(angle)*dist}px, ${Math.sin(angle)*dist}px)`;
+    joy.active = true; joy.angle = angle;
+}
+
+window.addEventListener('touchstart', moveJoy);
+window.addEventListener('touchmove', moveJoy);
+window.addEventListener('touchend', () => { joy.active = false; stick.style.transform = "translate(0,0)"; });
+window.addEventListener('resize', resize);
+</script>
+</body>
+</html>
